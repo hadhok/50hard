@@ -312,8 +312,8 @@ const Sync = (() => {
     if (/fetch|network|Failed to fetch|Load failed/i.test(m)) return 'Pas de connexion internet. Nouvel essai plus tard.';
     if (/expired|invalid.*token|otp/i.test(m)) return 'Code invalide ou expiré. Redemande un code.';
     if (/rate limit|too many/i.test(m)) return 'Trop de demandes. Patiente quelques minutes.';
-    if (/relation .*vault|does not exist|schema cache/i.test(m)) return 'La base n\'est pas prête : lance le script supabase/setup.sql.';
-    if (/bucket/i.test(m)) return 'Le stockage photos n\'est pas prêt : lance le script supabase/setup.sql.';
+    if (/relation .*vault|does not exist|schema cache/i.test(m)) return 'La base n\'est pas prête : la migration Supabase n\'a pas été appliquée.';
+    if (/bucket/i.test(m)) return 'Le stockage photos n\'est pas prêt : la migration Supabase n\'a pas été appliquée.';
     if (/signups not allowed/i.test(m)) return 'Les inscriptions sont fermées sur ce projet Supabase.';
     if (/OperationError|decrypt/i.test(m)) return 'Impossible de déchiffrer : la phrase secrète a changé ? Déconnecte-toi puis reconnecte-toi.';
     return m || 'Erreur inconnue.';

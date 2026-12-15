@@ -40,7 +40,7 @@ Ce qui reste visible pour Supabase : ton adresse e-mail, les dates des photos (d
 ### Mise en place (une seule fois, ~5 min)
 
 1. **Crée un projet** sur [supabase.com](https://supabase.com). L'offre gratuite suffit. Choisis une région en Europe, par exemple *Paris (eu-west-3)*.
-2. **Prépare la base.** Dans **SQL Editor → New query**, colle le contenu de [`supabase/setup.sql`](supabase/setup.sql), puis clique sur **Run**.
+2. **Prépare la base.** Si le dépôt est relié à Supabase (intégration GitHub), la migration [`supabase/migrations/20261215200000_init_75hard.sql`](supabase/migrations/20261215200000_init_75hard.sql) est appliquée automatiquement à chaque fusion dans `main`. Sinon, va dans **SQL Editor → New query**, colle le contenu de ce fichier, puis clique sur **Run**.
 3. **Fais envoyer un code dans l'e-mail de connexion.** Dans **Authentication → Emails → Templates → Magic Link**, remplace le contenu par :
    ```html
    <h2>Ton code 75 Hard</h2>
@@ -88,7 +88,7 @@ python3 -m http.server 8000
 | `app.js` | Logique de l'app : état, vues, photos, fusion des données |
 | `sync.js` | Sauvegarde en ligne : connexion, chiffrement, synchronisation |
 | `config.js` | Adresse et clé publique du projet Supabase (facultatif) |
-| `supabase/setup.sql` | Tables, stockage et règles d'accès à créer dans Supabase |
+| `supabase/migrations/` | Tables, stockage et règles d'accès, appliqués à Supabase |
 | `vendor/` | Bibliothèque Supabase (supabase-js 2.120.1, licence MIT), incluse pour ne dépendre d'aucun CDN |
 | `sw.js` | Cache hors ligne. Augmente `VERSION` après chaque modification des fichiers. |
 | `manifest.webmanifest`, `icons/` | Installation sur l'écran d'accueil |

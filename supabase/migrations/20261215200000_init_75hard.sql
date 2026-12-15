@@ -1,6 +1,7 @@
 -- =========================================================================
 -- 75 Hard Tracker : préparation du projet Supabase.
--- À coller dans Supabase → SQL Editor → New query → Run. Peut être relancé sans risque.
+-- Appliqué automatiquement par l'intégration GitHub de Supabase à chaque fusion dans main.
+-- Peut aussi être collé à la main dans SQL Editor → Run. Peut être relancé sans risque.
 --
 -- Rappel sécurité : tout ce qui est stocké ici est DÉJÀ chiffré par l'app
 -- (AES-GCM, clé dérivée de ta phrase secrète). Les règles ci-dessous ajoutent
