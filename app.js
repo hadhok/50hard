@@ -123,23 +123,31 @@ function firstMissed() {
   const n = Math.min(diff(c.start, today), c.duration);
   for (let i = 0; i < n; i++) {
     const d = addDays(c.start, i);
-    if (!dayComplete(d)) return { date: d, num: i + 1 };
+    if (!dayComplete(d) && !dayData(d).skipped) return { date: d, num: i + 1 };
   }
   return null;
 }
 
-/** Jours validés d'affilée depuis le début de la tentative en cours. */
+/** Un jour « passé » : pas complet, mais on a choisi de continuer sans reset. */
+const isSkipped = d => !dayComplete(d) && !!dayData(d).skipped;
+
+/** Jours validés d'affilée, en remontant depuis aujourd'hui (ou hier si aujourd'hui n'est pas fini). */
 function streak() {
-  const c = state.challenge, today = todayISO();
-  let n = 0;
-  for (let i = 0; i < c.duration; i++) {
-    const d = addDays(c.start, i);
-    if (d > today || !dayComplete(d)) break;
-    n++;
-  }
+  const dates = attemptDates();
+  let i = dates.length - 1, n = 0;
+  if (i >= 0 && !dayComplete(dates[i])) i--;
+  for (; i >= 0 && dayComplete(dates[i]); i--) n++;
   return n;
 }
-const record = () => Math.max(streak(), ...state.attempts.map(a => a.days || 0));
+/** Plus longue série de jours validés d'affilée dans la tentative en cours. */
+function bestStreak() {
+  let best = 0, cur = 0;
+  for (const d of attemptDates()) { cur = dayComplete(d) ? cur + 1 : 0; best = Math.max(best, cur); }
+  return best;
+}
+const validatedCount = () => attemptDates().filter(dayComplete).length;
+const skippedCount = () => attemptDates().filter(isSkipped).length;
+const record = () => Math.max(bestStreak(), ...state.attempts.map(a => a.best ?? a.days ?? 0));
 
 /** Dates de la tentative en cours, du jour 1 jusqu'à aujourd'hui (max durée). */
 function attemptDates() {
@@ -295,15 +303,16 @@ function viewToday() {
   const num = diff(c.start, date) + 1;
   const day = dayData(date);
   const doneRules = c.rules.filter(r => ruleDone(r, day)).length;
-  const s = streak();
+  const done = validatedCount();
+  const skipped = skippedCount();
   const rec = record();
   const isToday = date === today;
 
   let html = `
   <section class="hero">
     <div class="hero-day"><span>Jour</span><b>${num}</b><span>/ ${c.duration}</span></div>
-    <div class="bar" role="progressbar" aria-label="Progression du challenge" aria-valuemin="0" aria-valuemax="${c.duration}" aria-valuenow="${s}"><div style="width:${(s / c.duration) * 100}%"></div></div>
-    <p class="muted">${doneRules}/${c.rules.length} règles aujourd'hui · Tentative ${c.attempt}${rec ? ` · Record ${rec}\u00a0j` : ''}</p>
+    <div class="bar" role="progressbar" aria-label="Progression du challenge" aria-valuemin="0" aria-valuemax="${c.duration}" aria-valuenow="${done}"><div style="width:${(done / c.duration) * 100}%"></div></div>
+    <p class="muted">${doneRules}/${c.rules.length} règles aujourd'hui · Tentative ${c.attempt}${rec ? ` · Record ${rec}\u00a0j` : ''}${skipped ? ` · ${plural(skipped, 'jour')} passé${skipped > 1 ? 's' : ''}` : ''}</p>
   </section>`;
 
   if (missed && missed.date !== date) {
@@ -311,18 +320,25 @@ function viewToday() {
     html += `
     <section class="card banner">
       <strong>Jour ${missed.num} non validé</strong>
-      <p>${fmtLong(missed.date)} : il manque ${esc(miss.join(', '))}. La règle : on recommence au jour 1.</p>
+      <p>${fmtLong(missed.date)} : il manque ${esc(miss.join(', '))}. La règle officielle : on recommence au jour 1. Tu peux aussi passer ce jour et continuer.</p>
       <div class="btn-row">
         <button class="btn danger" data-act="restart">Recommencer au jour 1</button>
-        <button class="btn ghost" data-act="openDay" data-date="${missed.date}">J'ai oublié de cocher</button>
+        <button class="btn ghost" data-act="skipDay" data-date="${missed.date}">Passer ce jour →</button>
       </div>
+      <button class="link" data-act="openDay" data-date="${missed.date}">J'ai oublié de cocher : corriger ce jour</button>
     </section>`;
   }
 
   if (!isToday) {
     html += `<section class="card banner info">
       <strong>Tu modifies le ${fmtLong(date)}</strong>
-      <div class="btn-row"><button class="btn ghost small" data-act="goToday">← Revenir à aujourd'hui</button></div>
+      ${isSkipped(date) ? `<p>Ce jour est marqué « passé » : il n'est pas validé, mais le challenge continue.</p>` : ''}
+      <div class="btn-row">
+        <button class="btn ghost small" data-act="goToday">← Revenir à aujourd'hui</button>
+        ${dayComplete(date) ? '' : isSkipped(date)
+          ? `<button class="btn ghost small" data-act="unskipDay" data-date="${date}">Annuler « passé »</button>`
+          : `<button class="btn ghost small" data-act="skipDay" data-date="${date}">Passer ce jour →</button>`}
+      </div>
     </section>`;
   }
 
@@ -424,7 +440,9 @@ function viewFinished() {
   return `<section class="card center" style="margin-top:24px">
     <div style="font-size:64px">🏆</div>
     <h2 style="font-size:28px">${c.duration} jours. Terminé.</h2>
-    <p class="muted">Tu as tenu ${c.duration} jours d'affilée sans craquer, en ${plural(c.attempt, 'tentative')}. Respect.</p>
+    <p class="muted">${skippedCount()
+      ? `${plural(validatedCount(), 'jour')} validé${validatedCount() > 1 ? 's' : ''} et ${plural(skippedCount(), 'jour')} passé${skippedCount() > 1 ? 's' : ''}, en ${plural(c.attempt, 'tentative')}. Bien joué.`
+      : `Tu as tenu ${c.duration} jours d'affilée sans craquer, en ${plural(c.attempt, 'tentative')}. Respect.`}</p>
     <div class="btn-row">
       <button class="btn ghost" data-act="tab" data-tab="photos">Voir l'avant / après</button>
       <button class="btn" data-act="finish">Démarrer un nouveau challenge</button>
@@ -443,6 +461,7 @@ function viewCalendar() {
     if (d > today) { cls = 'future'; label = 'à venir'; }
     else if (dayComplete(d)) { cls = 'done'; label = 'validé'; }
     else if (d === today) { cls = 'today'; label = 'en cours'; }
+    else if (isSkipped(d)) { cls = 'skipped'; label = 'passé'; }
     else { cls = 'missed'; label = 'raté'; }
     if (d === today && cls === 'done') cls += ' today';
     if (d === sel) cls += ' sel';
@@ -458,7 +477,7 @@ function viewCalendar() {
   <section class="card">
     <div class="cal">${cells}</div>
     <div class="legend">
-      <span><i class="l-done"></i>Validé</span><span><i class="l-missed"></i>Raté</span>
+      <span><i class="l-done"></i>Validé</span><span><i class="l-skipped"></i>Passé</span><span><i class="l-missed"></i>Raté</span>
       <span><i class="l-today"></i>Aujourd'hui</span><span><i></i>À venir</span>
     </div>
     <p class="muted" style="margin:12px 0 0;font-size:14px">Touche un jour passé pour le corriger.</p>
@@ -552,12 +571,13 @@ function viewStats() {
   return `
   <h3 class="section-title">Tentative ${c.attempt}</h3>
   <div class="tiles">
-    ${tile(s, `/${c.duration}`, 'jours validés d\'affilée')}
-    ${tile(record(), 'j', 'record')}
+    ${tile(validatedCount(), `/${c.duration}`, 'jours validés')}
+    ${tile(s, 'j', `série en cours · record ${record()} j`)}
     ${tile(liters(water), 'L', 'd\'eau bue')}
     ${tile(pages, '', 'pages lues')}
     ${tile(workouts.length, '', `séances · ${outdoor} dehors`)}
     ${tile(fmtNum(minutes / 60), 'h', 'd\'entraînement')}
+    ${skippedCount() ? tile(skippedCount(), '', `jour${skippedCount() > 1 ? 's' : ''} passé${skippedCount() > 1 ? 's' : ''}`) : ''}
   </div>
   <h3 class="section-title">Poids</h3>
   <section class="card">${weightBlock}</section>`;
@@ -704,8 +724,8 @@ function changeDay(date, fn) {
 
 function restart() {
   const c = state.challenge, today = todayISO();
-  if (!confirm(`Recommencer au jour 1 aujourd'hui ?\nTa tentative ${c.attempt} (${plural(streak(), 'jour')} validé${streak() > 1 ? 's' : ''}) sera gardée dans l'historique.`)) return;
-  state.attempts.push({ n: c.attempt, start: c.start, end: today, days: streak(), result: 'reset' });
+  if (!confirm(`Recommencer au jour 1 aujourd'hui ?\nTa tentative ${c.attempt} (${plural(validatedCount(), 'jour')} validé${validatedCount() > 1 ? 's' : ''}) sera gardée dans l'historique.`)) return;
+  state.attempts.push({ n: c.attempt, start: c.start, end: today, days: validatedCount(), best: bestStreak(), result: 'reset' });
   c.start = today;
   c.attempt++;
   ui.date = null; ui.tab = 'today';
@@ -715,7 +735,7 @@ function restart() {
 
 function finish() {
   const c = state.challenge;
-  state.attempts.push({ n: c.attempt, start: c.start, end: todayISO(), days: c.duration, result: 'done' });
+  state.attempts.push({ n: c.attempt, start: c.start, end: todayISO(), days: validatedCount(), best: bestStreak(), skipped: skippedCount(), result: 'done' });
   state.lastRules = c.rules;
   state.lastDuration = c.duration;
   state.challenge = null;
@@ -729,6 +749,15 @@ const actions = {
   openDay(el) { const d = el.dataset.date; ui.date = d === todayISO() ? null : d; ui.tab = 'today'; render(); scrollTo(0, 0); },
   restart,
   finish,
+  skipDay(el) {
+    const date = el.dataset.date;
+    const num = diff(state.challenge.start, date) + 1;
+    changeDay(date, d => { d.skipped = true; });
+    toast(`Jour ${num} passé. On continue 💪`);
+  },
+  unskipDay(el) {
+    changeDay(el.dataset.date, d => { delete d.skipped; });
+  },
   toggle(el) {
     const id = el.dataset.rule;
     changeDay(activeDate(), d => { d.checks ||= {}; d.checks[id] = !d.checks[id]; });

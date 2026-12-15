@@ -160,6 +160,7 @@ label.field > span { display: block; margin-bottom: 6px; font-size: 14px; color:
 }
 .cal .done { background: var(--good); color: #062b10; }
 .cal .missed { background: var(--bad); color: #fff; }
+.cal .skipped { background: color-mix(in srgb, var(--accent) 40%, var(--surface-2)); color: var(--text); }
 .cal .today { border-color: var(--accent); color: var(--text); }
 .cal .future { opacity: .45; }
 .cal .sel { outline: 2px solid var(--text); outline-offset: 1px; }
@@ -167,6 +168,7 @@ label.field > span { display: block; margin-bottom: 6px; font-size: 14px; color:
 .legend i { display: inline-block; width: 12px; height: 12px; border-radius: 4px; margin-right: 6px; vertical-align: -1px; background: var(--surface-2); }
 .legend .l-done { background: var(--good); }
 .legend .l-missed { background: var(--bad); }
+.legend .l-skipped { background: color-mix(in srgb, var(--accent) 40%, var(--surface-2)); }
 .legend .l-today { border: 2px solid var(--accent); }
 
 .attempts { list-style: none; padding: 0; margin: 0; }
