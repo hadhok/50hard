@@ -4,6 +4,6 @@
 // donc sans risque dans ce fichier. Ne mets JAMAIS ici la clé « service_role » / « secret ».
 // Laissées vides, elles peuvent être saisies directement dans l'app (⚙︎ Réglages).
 window.HARD75_CONFIG = {
-  supabaseUrl: '',
-  supabaseAnonKey: '',
+  supabaseUrl: 'https://bzgbslaoecbnypvifgkv.supabase.co',
+  supabaseAnonKey: 'sb_publishable_sVx6ytH4CfzmzkT_JRndSg_xKO6fy6b',
 };
