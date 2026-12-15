@@ -64,9 +64,44 @@ function load() {
   } catch { /* données corrompues : on repart de zéro */ }
   return emptyState();
 }
-function save() {
+/* Horodatage des modifications, pour fusionner les données entre appareils :
+   - state.metaT : dernière modif du challenge, des règles, de l'historique ;
+   - day._t      : dernière modif de chaque journée. */
+const META_KEYS = ['challenge', 'attempts', 'book', 'lastRules', 'lastDuration'];
+function snapshot(s) {
+  const days = {};
+  for (const [d, v] of Object.entries(s.days)) { const { _t, ...rest } = v; days[d] = JSON.stringify(rest); }
+  return { meta: JSON.stringify(META_KEYS.map(k => s[k])), days };
+}
+let snap = snapshot(state);
+function stamp() {
+  const now = Date.now(), cur = snapshot(state);
+  if (cur.meta !== snap.meta) state.metaT = now;
+  for (const d in cur.days) if (cur.days[d] !== snap.days[d]) state.days[d]._t = now;
+  snap = cur;
+}
+function persist() {
   try { localStorage.setItem(KEY, JSON.stringify(state)); }
   catch { toast("Impossible d'enregistrer : stockage plein ?"); }
+}
+function save() {
+  stamp();
+  persist();
+  if (typeof Sync !== 'undefined') Sync.schedule();
+}
+
+/** Fusionne deux états : la journée (ou les réglages) la plus récemment modifiée gagne. */
+function mergeStates(local, remote, preferRemoteMeta = false) {
+  const out = { ...local, days: { ...local.days } };
+  if (preferRemoteMeta || (remote.metaT || 0) > (local.metaT || 0)) {
+    for (const k of META_KEYS) out[k] = remote[k];
+    out.metaT = remote.metaT;
+  }
+  for (const [d, v] of Object.entries(remote.days || {})) {
+    const mine = local.days[d];
+    if (!mine || (v._t || 0) > (mine._t || 0)) out.days[d] = v;
+  }
+  return out;
 }
 
 const dayData = d => state.days[d] || {};
@@ -141,6 +176,7 @@ const PhotoDB = (() => {
     put: (k, v) => tx('readwrite', s => s.put(v, k)),
     del: k => tx('readwrite', s => s.delete(k)),
     clear: () => tx('readwrite', s => s.clear()),
+    keys: () => tx('readonly', s => s.getAllKeys()),
   };
 })();
 
@@ -191,10 +227,8 @@ function render() {
   const c = state.challenge;
   $('#title').innerHTML = `<b>${c ? c.duration : state.lastDuration}</b> Hard`;
   $('#tabs').hidden = !c;
-  $('#btn-settings').hidden = !c;
-
   if (!c) {
-    app.innerHTML = viewSetup();
+    app.innerHTML = ui.tab === 'settings' ? viewSettings() : viewSetup();
   } else {
     const views = { today: viewToday, calendar: viewCalendar, photos: viewPhotos, stats: viewStats, settings: viewSettings };
     app.innerHTML = (views[ui.tab] || viewToday)();
@@ -202,6 +236,7 @@ function render() {
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === ui.tab));
   hydratePhotos(app);
   setupChart(app);
+  if (typeof Sync !== 'undefined') Sync.paintStatus();
 }
 
 /* ----- Démarrage ----- */
@@ -230,6 +265,7 @@ function viewSetup() {
       </div>
     </div>
     <button class="btn block" type="submit">C'est parti 🔥</button>
+    <button class="link" type="button" data-act="tab" data-tab="settings" style="display:block;margin:8px auto 0">Déjà une sauvegarde ? Récupérer mes données</button>
   </form>`;
 }
 
@@ -580,6 +616,20 @@ function setupChart(root) {
 /* ----- Réglages ----- */
 function viewSettings() {
   const c = state.challenge;
+  const back = `<div class="btn-row" style="margin-top:0"><button class="btn ghost small" data-act="tab" data-tab="today" style="flex:0 0 auto">← Retour</button></div>`;
+  const syncBlock = `
+  <h3 class="section-title">Sauvegarde en ligne chiffrée</h3>
+  <section class="card" id="sync-card">${typeof Sync !== 'undefined' ? Sync.section() : ''}</section>`;
+
+  // Pas encore de challenge (nouveau téléphone) : seulement la récupération des données.
+  if (!c) {
+    return `${back}${syncBlock}
+    <h3 class="section-title">Depuis un fichier</h3>
+    <section class="card">
+      <label class="btn ghost block">⬆︎ Restaurer une sauvegarde<input type="file" accept="application/json,.json" data-field="import" hidden></label>
+    </section>`;
+  }
+
   const rules = c.rules.map(r => `
     <div class="rule-edit">
       <input type="text" value="${esc(r.label)}" data-field="ruleLabel" data-rule="${esc(r.id)}" aria-label="Nom de la règle">
@@ -587,8 +637,8 @@ function viewSettings() {
       <div class="sub">${ruleSettings(r)}</div>
     </div>`).join('');
 
-  return `
-  <div class="btn-row" style="margin-top:0"><button class="btn ghost small" data-act="tab" data-tab="today" style="flex:0 0 auto">← Retour</button></div>
+  return `${back}
+  ${syncBlock}
 
   <h3 class="section-title">Challenge</h3>
   <section class="card">
@@ -610,7 +660,7 @@ function viewSettings() {
 
   <h3 class="section-title">Mes données</h3>
   <section class="card">
-    <p class="muted" style="margin-top:0">Tout reste sur ce téléphone. Fais une sauvegarde de temps en temps : si tu vides les données du navigateur, tout est perdu.</p>
+    <p class="muted" style="margin-top:0">Tu peux aussi garder une copie dans un fichier, en plus ou à la place de la sauvegarde en ligne.</p>
     <div class="btn-row">
       <button class="btn ghost" data-act="export" data-photos="1">⬇︎ Sauvegarde complète</button>
       <button class="btn ghost" data-act="export">⬇︎ Sans les photos</button>
@@ -730,6 +780,10 @@ const actions = {
   async wipe() {
     if (!confirm('Effacer TOUTES les données (journées, photos, historique) ? Impossible à annuler.')) return;
     if (!confirm('Vraiment sûr ?')) return;
+    if (typeof Sync !== 'undefined' && Sync.isReady()) {
+      if (confirm('Effacer aussi la sauvegarde en ligne ?\nOK : tout effacer partout.\nAnnuler : déconnecter seulement ce téléphone.')) await Sync.deleteRemote();
+      else await Sync.logout();
+    }
     localStorage.removeItem(KEY);
     await PhotoDB.clear();
     urlCache.forEach(u => u && URL.revokeObjectURL(u));
@@ -786,7 +840,7 @@ document.addEventListener('change', async e => {
         const blob = await resizeImage(file);
         await PhotoDB.put(date, blob);
         dropURL(date);
-        changeDay(date, d => { d.photo = true; });
+        changeDay(date, d => { d.photo = Date.now(); });
         toast('Photo enregistrée ✓');
       } catch (err) {
         toast("Impossible d'enregistrer la photo");
@@ -878,15 +932,37 @@ function celebrate(n) {
   setTimeout(() => { if (!o.hidden && o.querySelector('.celebrate')) { o.hidden = true; o.innerHTML = ''; } }, 2600);
 }
 
+/* ---------- Interface pour sync.js ---------- */
+const App = {
+  getState: () => state,
+  /** Intègre des données venues d'un autre appareil, sans les ré-horodater. */
+  applyRemote(remote, preferRemoteMeta) {
+    const merged = mergeStates(state, remote, preferRemoteMeta);
+    if (JSON.stringify(merged) === JSON.stringify(state)) return false;
+    state = merged;
+    snap = snapshot(state);
+    persist();
+    if (!document.querySelector('#app input:focus, #app textarea:focus')) render();
+    return true;
+  },
+  PhotoDB, dropURL, render, toast, esc, ui,
+};
+if (typeof Sync !== 'undefined') Object.assign(actions, Sync.actions);
+
 /* ---------- Démarrage ---------- */
 let lastDay = todayISO();
 function checkDayChange() {
   if (todayISO() !== lastDay) { lastDay = todayISO(); ui.date = null; render(); }
 }
-document.addEventListener('visibilitychange', () => { if (!document.hidden) checkDayChange(); });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) return;
+  checkDayChange();
+  if (typeof Sync !== 'undefined') Sync.schedule(0);
+});
 setInterval(checkDayChange, 60000);
 
 render();
+if (typeof Sync !== 'undefined') Sync.init();
 navigator.storage?.persist?.();
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   navigator.serviceWorker.register('sw.js').catch(() => {});

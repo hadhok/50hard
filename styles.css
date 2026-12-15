@@ -93,7 +93,7 @@ small { color: var(--muted); }
 .link { border: 0; background: none; color: var(--accent); padding: 8px 0; font-weight: 600; }
 .link.danger { color: var(--bad); }
 
-input[type=text], input[type=number], input[type=date], input:not([type]), textarea, select {
+input[type=text], input[type=number], input[type=date], input[type=password], input[type=email], input[type=url], input:not([type]), textarea, select {
   width: 100%; min-height: 44px; padding: 10px 12px;
   background: var(--surface-2); border: 1px solid var(--line); border-radius: 12px;
 }
@@ -247,4 +247,16 @@ details summary { cursor: pointer; color: var(--muted); margin-top: 12px; min-he
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+
+/* ---------- Sauvegarde en ligne ---------- */
+.top-right { display: flex; align-items: center; gap: 8px; }
+#sync-dot { min-width: 28px; text-align: center; font-size: 18px; color: var(--good); }
+#sync-dot[data-kind=syncing] { color: var(--muted); animation: spin 1.2s linear infinite; }
+#sync-dot[data-kind=error] { color: var(--bad); }
+@keyframes spin { to { transform: rotate(360deg); } }
+.sync-err { color: var(--bad); font-size: 14px; }
+.sync-warn {
+  font-size: 14px; padding: 10px 12px; border-radius: 12px;
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface-2));
 }

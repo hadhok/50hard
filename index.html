@@ -2,6 +2,8 @@
 <html lang="fr">
 <head>
   <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self' data: https://*.supabase.co wss://*.supabase.co https://*.supabase.in; worker-src 'self'; manifest-src 'self'; base-uri 'self'; form-action 'self'; object-src 'none'">
+  <meta name="referrer" content="no-referrer">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0e0e10">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -18,9 +20,12 @@
 <body>
   <header class="top">
     <h1 id="title">75 Hard</h1>
+    <div class="top-right">
+    <span id="sync-dot" role="img" hidden></span>
     <button id="btn-settings" class="icon-btn" data-act="tab" data-tab="settings" aria-label="Réglages">
       <span aria-hidden="true">⚙︎</span>
     </button>
+    </div>
   </header>
 
   <main id="app"></main>
@@ -40,6 +45,9 @@
   <div id="overlay" hidden></div>
   <div id="toast" role="status" hidden></div>
 
+  <script src="vendor/supabase-2.120.1.js"></script>
+  <script src="config.js"></script>
+  <script src="sync.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
